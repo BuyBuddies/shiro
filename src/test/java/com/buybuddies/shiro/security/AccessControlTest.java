@@ -27,7 +27,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
@@ -268,7 +268,7 @@ class AccessControlTest {
             call(user, "POST", "/api/grocery_list_items/create_or_update", itemJson(item.getId(), list.getId()))
                     .andExpect(status().isOk());
         }
-        call("anna", "POST", "/api/grocery-lists", "{\"name\":\"New\",\"ownerId\":\"eve\"}")
+        call("anna", "POST", "/api/grocery-lists", "{\"id\":\"\",\"name\":\"New\",\"ownerId\":\"eve\",\"createdAt\":\"2026-12-22T10:00:00Z\"}")
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.ownerId").value("anna"));
         call("ben", "DELETE", "/api/grocery-lists/{list}", null).andExpect(status().isForbidden());
