@@ -1,9 +1,9 @@
 package com.buybuddies.shiro.data.grocery_list;
 
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import com.buybuddies.shiro.authorization.security.CustomUserDetails;
+import com.buybuddies.shiro.authorization.AccessGuard;
 import com.buybuddies.shiro.exception.ResourceNotFoundException;
-import com.buybuddies.shiro.data.user.UserService;
-import jakarta.persistence.EntityNotFoundException;
-import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DuplicateKeyException;
@@ -18,18 +18,17 @@ import java.util.List;
 @RequiredArgsConstructor
 @Slf4j
 public class GroceryListController {
+    private final AccessGuard accessGuard;
     private final GroceryListService groceryListService;
-    private final UserService userService;
 
     @PostMapping
     public ResponseEntity<GroceryListDTO> createGroceryList(
-            HttpServletRequest request,
+            @AuthenticationPrincipal CustomUserDetails currentUser,
             @RequestBody GroceryListDTO groceryListDTO
     ) {
-        String firebaseUid = (String) request.getAttribute("firebaseUid");
-        log.info("Creating grocery list: {}", groceryListDTO.getName());
+        log.info("Creating grocery list");
 
-        groceryListDTO.setOwnerId(firebaseUid);
+        groceryListDTO.setOwnerId(currentUser.getFirebaseUid());
 
         return new ResponseEntity<>(
                 groceryListService.createGroceryList(groceryListDTO),
@@ -39,103 +38,66 @@ public class GroceryListController {
 
     @GetMapping("/{listId}")
     public ResponseEntity<GroceryListDTO> getGroceryList(
-            HttpServletRequest request,
+            @AuthenticationPrincipal CustomUserDetails currentUser,
             @PathVariable Long listId
     ) {
-        String firebaseUid = (String) request.getAttribute("firebaseUid");
         log.info("Getting grocery list: {}", listId);
 
-        GroceryListDTO list = groceryListService.getGroceryList(listId);
-
-        if (!list.getOwnerId().equals(firebaseUid) &&
-                !list.getMemberIds().contains(firebaseUid)) {
-            log.warn("Access denied for user {} to list {}", firebaseUid, listId);
-            return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
-        }
-
-        return ResponseEntity.ok(list);
+        accessGuard.requireListAccess(listId, currentUser);
+        return ResponseEntity.ok(groceryListService.getGroceryList(listId));
     }
 
     @GetMapping
     public ResponseEntity<List<GroceryListDTO>> getMyLists(
-            HttpServletRequest request
+            @AuthenticationPrincipal CustomUserDetails currentUser
     ) {
-        String firebaseUid = (String) request.getAttribute("firebaseUid");
-        log.info("Getting all lists for user: {}", firebaseUid);
-
-        List<GroceryListDTO> allLists = groceryListService.getAllAccessibleLists(firebaseUid);
-
-        allLists.forEach(list -> log.info("Sending grocery lists: {}", list));
-
-        return ResponseEntity.ok(allLists);
+        return ResponseEntity.ok(groceryListService.getAllAccessibleLists(currentUser.getFirebaseUid()));
     }
 
 
     @PutMapping("/{listId}")
     public ResponseEntity<GroceryListDTO> updateGroceryList(
-            HttpServletRequest request,
+            @AuthenticationPrincipal CustomUserDetails currentUser,
             @PathVariable Long listId,
             @RequestBody GroceryListDTO groceryListDTO
     ) {
-        String firebaseUid = (String) request.getAttribute("firebaseUid");
         log.info("Updating grocery list: {}", listId);
 
-        GroceryListDTO existingList = groceryListService.getGroceryList(listId);
-
-        if (!existingList.getOwnerId().equals(firebaseUid)) {
-            log.warn("Update attempt by non-owner. User: {}, List: {}", firebaseUid, listId);
-            return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
-        }
+        accessGuard.requireListOwner(listId, currentUser);
 
         return ResponseEntity.ok(groceryListService.updateGroceryList(listId, groceryListDTO));
     }
 
     @PutMapping("/{listId}/name")
     public ResponseEntity<GroceryListDTO> updateListName(
-            HttpServletRequest request,
+            @AuthenticationPrincipal CustomUserDetails currentUser,
             @PathVariable Long listId,
             @RequestBody String name
     ) {
-        String firebaseUid = (String) request.getAttribute("firebaseUid");
-        log.info("Updating grocery list name: {} to: {}", listId, name);
+        log.info("Updating grocery list name: {}", listId);
+        accessGuard.requireListOwner(listId, currentUser);
 
-        try {
-            GroceryListDTO existingList = groceryListService.getGroceryList(listId);
-
-            if (!existingList.getOwnerId().equals(firebaseUid)) {
-                log.warn("Name update attempt by non-owner. User: {}, List: {}", firebaseUid, listId);
-                return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
-            }
-
-            existingList.setName(name);
-            return ResponseEntity.ok(groceryListService.updateGroceryList(listId, existingList));
-        } catch (EntityNotFoundException e) {
-            return ResponseEntity.notFound().build();
-        }
+        GroceryListDTO existingList = groceryListService.getGroceryList(listId);
+        existingList.setName(name);
+        return ResponseEntity.ok(groceryListService.updateGroceryList(listId, existingList));
     }
 
     @PostMapping("/members/email")
     public ResponseEntity<GroceryListDTO> addMemberByEmail(
-            HttpServletRequest request,
+            @AuthenticationPrincipal CustomUserDetails currentUser,
             @RequestBody GroceryListDTO listDto,
             @RequestParam String memberEmail
     ) {
-        String firebaseUid = (String) request.getAttribute("firebaseUid");
-        log.info("Adding member with email {} to list {}", memberEmail, listDto.getName());
+        log.info("Adding member to list {}", listDto.getId());
 
-        // Verify the requester is either the owner or an existing member
-        if (!firebaseUid.equals(listDto.getOwnerId())) {
-            GroceryListDTO list = groceryListService.getGroceryList(listDto.getId());
-            if (!list.getMemberIds().contains(firebaseUid)) {
-                return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
-            }
-        }
+        // Owner and members may invite. Only the id is used: the rest of the DTO is client input
+        accessGuard.requireListAccess(listDto.getId(), currentUser);
 
         try {
             GroceryListDTO updatedList = groceryListService.addMemberByEmail(listDto.getId(), memberEmail);
             return ResponseEntity.ok(updatedList);
         } catch (ResourceNotFoundException e) {
-            log.warn(e.getMessage());
+            log.warn("List or invited user not found");
             return ResponseEntity.notFound().build();
         } catch (DuplicateKeyException e) {
             return ResponseEntity.badRequest().body(null);
@@ -145,18 +107,10 @@ public class GroceryListController {
     @GetMapping("/{listId}/members")
     public ResponseEntity<List<String>> getListMembers(
             @PathVariable Long listId,
-            HttpServletRequest request
+            @AuthenticationPrincipal CustomUserDetails currentUser
     ) {
-        String firebaseUid = (String) request.getAttribute("firebaseUid");
-        log.info("Fetching members for list {} by user {}", listId, firebaseUid);
-
-        GroceryListDTO groceryList = groceryListService.getGroceryList(listId);
-
-        // Check if user has access to the list
-        if (!groceryList.getOwnerId().equals(firebaseUid) &&
-                !groceryList.getMemberIds().contains(firebaseUid)) {
-            return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
-        }
+        log.info("Fetching members for list {}", listId);
+        accessGuard.requireListAccess(listId, currentUser);
 
         List<String> memberEmails = groceryListService.getListMemberEmails(listId);
         return ResponseEntity.ok(memberEmails);
@@ -164,61 +118,46 @@ public class GroceryListController {
 
     @DeleteMapping("/{listId}/members/{memberFirebaseUid}")
     public ResponseEntity<GroceryListDTO> removeMember(
-            HttpServletRequest request,
+            @AuthenticationPrincipal CustomUserDetails currentUser,
             @PathVariable Long listId,
             @PathVariable String memberFirebaseUid
     ) {
-        String firebaseUid = (String) request.getAttribute("firebaseUid");
-        log.info("Removing member {} from list {}", memberFirebaseUid, listId);
+        log.info("Removing member from list {}", listId);
 
-        GroceryListDTO list = groceryListService.getGroceryList(listId);
-        if (!list.getOwnerId().equals(firebaseUid)) {
-            log.warn("Remove member attempt by non-owner. User: {}, List: {}", firebaseUid, listId);
-            return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
-        }
+        accessGuard.requireListOwner(listId, currentUser);
 
         return ResponseEntity.ok(groceryListService.removeMember(listId, memberFirebaseUid));
     }
 
     @DeleteMapping("/{listId}/members")
     public ResponseEntity<GroceryListDTO> removeMemberByEmail(
-            HttpServletRequest request,
+            @AuthenticationPrincipal CustomUserDetails currentUser,
             @PathVariable Long listId,
             @RequestParam String email
     ) {
-        String firebaseUid = (String) request.getAttribute("firebaseUid");
-        log.info("Removing member with email {} from list {}", email, listId);
+        log.info("Removing member from list {}", listId);
 
-        GroceryListDTO list = groceryListService.getGroceryList(listId);
-        if (!list.getOwnerId().equals(firebaseUid)) {
-            log.warn("Remove member attempt by non-owner. User: {}, List: {}", firebaseUid, listId);
-            return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
-        }
+        accessGuard.requireListOwner(listId, currentUser);
 
         try {
             GroceryListDTO updatedList = groceryListService.removeMemberByEmail(listId, email);
             return ResponseEntity.ok(updatedList);
         } catch (ResourceNotFoundException e) {
-            log.warn("User not found with email: {}", email);
+            log.warn("User to remove not found for list {}", listId);
             return ResponseEntity.notFound().build();
         }
     }
 
     @DeleteMapping("/{listId}")
     public ResponseEntity<Void> deleteGroceryList(
-            HttpServletRequest request,
+            @AuthenticationPrincipal CustomUserDetails currentUser,
             @PathVariable Long listId
     ) {
-        String firebaseUid = (String) request.getAttribute("firebaseUid");
         log.info("Deleting grocery list: {}", listId);
 
-        GroceryListDTO list = groceryListService.getGroceryList(listId);
-        if (!list.getOwnerId().equals(firebaseUid)) {
-            log.warn("Delete attempt by non-owner. User: {}, List: {}", firebaseUid, listId);
-            return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
-        }
+        accessGuard.requireListOwner(listId, currentUser);
 
-        groceryListService.deleteGroceryList(listId, firebaseUid);
+        groceryListService.deleteGroceryList(listId, currentUser.getFirebaseUid());
         return ResponseEntity.noContent().build();
     }
 }

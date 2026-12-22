@@ -1,5 +1,7 @@
 package com.buybuddies.shiro.authorization.security;
 
+import org.springframework.security.core.AuthenticationException;
+import com.buybuddies.shiro.exception.ResourceNotFoundException;
 import com.buybuddies.shiro.authorization.AuthService;
 import com.buybuddies.shiro.data.user.User;
 import com.google.firebase.auth.FirebaseAuthException;
@@ -50,7 +52,7 @@ public class FirebaseAuthenticationFilter extends OncePerRequestFilter {
         try {
             log.debug("Authorization header found, attempting to verify token.");
             User user = authService.authenticateAndGetUser(authHeader);
-            log.debug("User authenticated: {}", user.getEmail());
+            log.debug("User authenticated: {}", user.getId());
 
             CustomUserDetails userDetails = new CustomUserDetails(user);
             UsernamePasswordAuthenticationToken authentication =
@@ -60,17 +62,20 @@ public class FirebaseAuthenticationFilter extends OncePerRequestFilter {
                             userDetails.getAuthorities()
                     );
             SecurityContextHolder.getContext().setAuthentication(authentication);
-            filterChain.doFilter(request, response);
-
         } catch (FirebaseAuthException e) {
             log.warn("Firebase authentication failed: {}", e.getMessage());
             sendErrorResponse(response, HttpServletResponse.SC_UNAUTHORIZED,
                     "Invalid or expired token");
-        } catch (Exception e) {
-            log.error("Authentication error: {}", e.getMessage());
+            return;
+        } catch (AuthenticationException | ResourceNotFoundException e) {
+            log.warn("Authentication failed: {}", e.getMessage());
             sendErrorResponse(response, HttpServletResponse.SC_UNAUTHORIZED,
                     "Authentication failed");
+            return;
         }
+
+        // Outside the try block: an error in a controller is not a failed login
+        filterChain.doFilter(request, response);
     }
 
     private void sendErrorResponse(HttpServletResponse response, int status, String message)
@@ -86,6 +91,7 @@ public class FirebaseAuthenticationFilter extends OncePerRequestFilter {
     @Override
     protected boolean shouldNotFilter(@NonNull HttpServletRequest request) {
         String path = request.getRequestURI();
-        return path.startsWith("/h2-console") || path.startsWith("/error");
+        // /api/auth verifies the token itself: its callers do not have a user record yet
+        return path.startsWith("/api/auth/") || path.startsWith("/h2-console") || path.startsWith("/error");
     }
 }

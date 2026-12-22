@@ -1,6 +1,7 @@
 package com.buybuddies.shiro.authorization;
 
 
+import java.util.Map;
 import com.buybuddies.shiro.data.user.User;
 import com.buybuddies.shiro.data.user.UserDTO;
 import com.buybuddies.shiro.data.user.UserMapper;
@@ -37,11 +38,11 @@ public class AuthController {
             @RequestHeader("Authorization") String authHeader,
             @Valid @RequestBody RegisterRequestDTO request
     ) throws FirebaseAuthException {
-        log.info("Registration attempt for email: {}", request.getEmail());
+        log.info("Registration attempt");
 
         User user = authService.registerUser(authHeader, request.getEmail(), request.getName());
 
-        log.info("User created successfully: {}", user.getEmail());
+        log.info("User created successfully: {}", user.getId());
         return ResponseEntity.status(HttpStatus.CREATED).body(userMapper.toDTO(user));
     }
 
@@ -61,6 +62,11 @@ public class AuthController {
 
         log.debug("User exists check result: {}", exists);
         return ResponseEntity.ok(new UserExistsResponse(exists));
+    }
+
+    @ExceptionHandler(FirebaseAuthException.class)
+    public ResponseEntity<Map<String, String>> handleInvalidToken() {
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("error", "Invalid or expired token"));
     }
 
     /**

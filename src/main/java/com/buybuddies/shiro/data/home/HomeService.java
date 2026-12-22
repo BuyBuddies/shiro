@@ -1,6 +1,7 @@
 package com.buybuddies.shiro.data.home;
 
 
+import com.buybuddies.shiro.exception.ResourceNotFoundException;
 import com.buybuddies.shiro.data.user.User;
 import com.buybuddies.shiro.data.user.UserRepository;
 import jakarta.transaction.Transactional;
@@ -19,7 +20,7 @@ public class HomeService {
     @Transactional
     public HomeDTO createHome(HomeDTO homeDTO) {
         User owner = userRepository.findById(homeDTO.getOwnerId())
-                .orElseThrow(() -> new RuntimeException("Owner not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Owner not found"));
 
         Home home = new Home();
         home.setName(homeDTO.getName());
@@ -39,12 +40,12 @@ public class HomeService {
 
     public HomeDTO getHome(Long homeId) {
         Home home = homeRepository.findById(homeId)
-                .orElseThrow(() -> new RuntimeException("Home not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Home not found"));
         return convertToDTO(home);
     }
 
-    public List<HomeDTO> getAllHomes() {
-        return homeRepository.findAll().stream()
+    public List<HomeDTO> getAccessibleHomes(Long userId) {
+        return homeRepository.findAccessibleByUserId(userId).stream()
                 .map(this::convertToDTO)
                 .collect(Collectors.toList());
     }
@@ -64,14 +65,14 @@ public class HomeService {
     @Transactional
     public HomeDTO updateHome(Long id, HomeDTO homeDTO) {
         Home home = homeRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Home not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Home not found"));
 
         home.setName(homeDTO.getName());
         home.setDescription(homeDTO.getDescription());
 
         if (homeDTO.getOwnerId() != null && !homeDTO.getOwnerId().equals(home.getOwner().getId())) {
             User newOwner = userRepository.findById(homeDTO.getOwnerId())
-                    .orElseThrow(() -> new RuntimeException("New owner not found"));
+                    .orElseThrow(() -> new ResourceNotFoundException("New owner not found"));
             home.setOwner(newOwner);
         }
 
@@ -89,7 +90,7 @@ public class HomeService {
     @Transactional
     public void deleteHome(Long id) {
         if (!homeRepository.existsById(id)) {
-            throw new RuntimeException("Home not found");
+            throw new ResourceNotFoundException("Home not found");
         }
         homeRepository.deleteById(id);
     }
@@ -97,9 +98,9 @@ public class HomeService {
     @Transactional
     public HomeDTO addMember(Long homeId, Long userId) {
         Home home = homeRepository.findById(homeId)
-                .orElseThrow(() -> new RuntimeException("Home not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Home not found"));
         User user = userRepository.findById(userId)
-                .orElseThrow(() -> new RuntimeException("User not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
 
         home.getMembers().add(user);
         home = homeRepository.save(home);
@@ -109,9 +110,9 @@ public class HomeService {
     @Transactional
     public HomeDTO removeMember(Long homeId, Long userId) {
         Home home = homeRepository.findById(homeId)
-                .orElseThrow(() -> new RuntimeException("Home not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Home not found"));
         User user = userRepository.findById(userId)
-                .orElseThrow(() -> new RuntimeException("User not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
 
         home.getMembers().remove(user);
         home = homeRepository.save(home);

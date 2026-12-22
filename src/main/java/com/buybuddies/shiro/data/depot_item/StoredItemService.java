@@ -1,5 +1,6 @@
 package com.buybuddies.shiro.data.depot_item;
 
+import com.buybuddies.shiro.exception.ResourceNotFoundException;
 import com.buybuddies.shiro.data.depot.Depot;
 import com.buybuddies.shiro.data.grocery_item.GroceryItem;
 import com.buybuddies.shiro.data.enums.ItemCategory;
@@ -24,7 +25,7 @@ public class StoredItemService {
     @Transactional
     public StoredItemDTO createStoredItem(StoredItemDTO dto) {
         Depot depot = depotRepository.findById(dto.getDepotId())
-                .orElseThrow(() -> new RuntimeException("Depot not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Depot not found"));
 
         //Get from Database GroceryItem else create new and save to the database
         GroceryItem groceryItem = groceryItemRepository.findByNameIgnoreCase(dto.getGroceryItemName())
@@ -62,7 +63,7 @@ public class StoredItemService {
 
     public StoredItemDTO getStoredItem(Long id) {
         StoredItem item = storedItemRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Stored item not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Stored item not found"));
         return convertToDTO(item);
     }
 
@@ -72,8 +73,8 @@ public class StoredItemService {
                 .collect(Collectors.toList());
     }
 
-    public List<StoredItemDTO> getExpiringItems(LocalDateTime beforeDate) {
-        return storedItemRepository.findByExpirationDateBefore(beforeDate).stream()
+    public List<StoredItemDTO> getExpiringItems(Long userId, LocalDateTime beforeDate) {
+        return storedItemRepository.findAccessibleExpiringBefore(userId, beforeDate).stream()
                 .map(this::convertToDTO)
                 .collect(Collectors.toList());
     }
@@ -87,7 +88,7 @@ public class StoredItemService {
     @Transactional
     public StoredItemDTO updateStoredItem(Long id, StoredItemDTO dto) {
         StoredItem item = storedItemRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Stored item not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Stored item not found"));
 
         if (dto.getQuantity() <= 0) {
             storedItemRepository.delete(item);
@@ -105,7 +106,7 @@ public class StoredItemService {
     @Transactional
     public StoredItemDTO adjustQuantity(Long id, Double quantityChange) {
         StoredItem item = storedItemRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Stored item not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Stored item not found"));
 
         Double newQuantity = item.getQuantity() + quantityChange;
         if (newQuantity <= 0) {
@@ -121,7 +122,7 @@ public class StoredItemService {
     @Transactional
     public void deleteStoredItem(Long id) {
         if (!storedItemRepository.existsById(id)) {
-            throw new RuntimeException("Stored item not found");
+            throw new ResourceNotFoundException("Stored item not found");
         }
         storedItemRepository.deleteById(id);
     }

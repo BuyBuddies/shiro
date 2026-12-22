@@ -26,7 +26,7 @@ public class UserController {
     public ResponseEntity<UserDTO> getCurrentUser (
             @AuthenticationPrincipal CustomUserDetails currentUser
     ) {
-        log.debug("Fetching profile for user: {}", currentUser.getEmail());
+        log.debug("Fetching profile for user: {}", currentUser.getId());
         User user = userService.getUserByFirebaseUid(currentUser.getFirebaseUid());
         return ResponseEntity.ok(userMapper.toDTO(user));
     }
@@ -40,7 +40,7 @@ public class UserController {
             @Valid @RequestBody UpdateUserDTO updates,
             @AuthenticationPrincipal CustomUserDetails currentUser
     ) {
-        log.debug("Updating profile for user: {}", currentUser.getEmail());
+        log.debug("Updating profile for user: {}", currentUser.getId());
         User user = userService.updateUser(currentUser.getFirebaseUid(), updates);
         return ResponseEntity.ok(userMapper.toDTO(user));
     }
@@ -53,7 +53,7 @@ public class UserController {
     public ResponseEntity<Void> deleteCurrentUser(
             @AuthenticationPrincipal CustomUserDetails currentUser
     ) {
-        log.info("Deleting account for user: {}", currentUser.getEmail());
+        log.info("Deleting account for user: {}", currentUser.getId());
         userService.deleteUser(currentUser.getId());
         return ResponseEntity.noContent().build();
     }
@@ -70,7 +70,7 @@ public class UserController {
             @RequestParam Long lastSyncTime,
             @AuthenticationPrincipal CustomUserDetails currentUser
     ) {
-        log.debug("Checking sync status for user: {}", currentUser.getEmail());
+        log.debug("Checking sync status for user: {}", currentUser.getId());
         boolean needsSync = userService.hasUserDataChanged(
                 currentUser.getId(),
                 lastSyncTime

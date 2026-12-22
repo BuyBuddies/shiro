@@ -10,7 +10,7 @@ public interface GroceryListItemRepository extends JpaRepository<GroceryListItem
     List<GroceryListItem> findByGroceryListId(Long groceryListId);
     List<GroceryListItem> findByGroceryListIdAndStatus(Long groceryListId, PurchaseStatus status);
 
-    @Query("SELECT gli FROM GroceryListItem gli " +
+    @Query("SELECT DISTINCT gli FROM GroceryListItem gli " +
             "JOIN gli.groceryList gl " +
             "LEFT JOIN gl.members m " +
             "WHERE gl.owner.firebaseUid = :userId " +

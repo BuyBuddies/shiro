@@ -39,7 +39,7 @@ public class UserService {
      * @return Created user entity
      */
     public User createUser(String firebaseUid, String email, String name) {
-        log.info("Creating new user with email: {}", email);
+        log.info("Creating new user");
 
         // Check if user already exists
         if (userRepository.existsByFirebaseUid(firebaseUid)) {

@@ -1,5 +1,6 @@
 package com.buybuddies.shiro.data.grocery_list_item;
 
+import com.buybuddies.shiro.exception.ResourceNotFoundException;
 import com.buybuddies.shiro.data.grocery_item.GroceryItem;
 import com.buybuddies.shiro.data.grocery_item.GroceryItemRepository;
 import com.buybuddies.shiro.data.grocery_list.GroceryList;
@@ -25,7 +26,7 @@ public class GroceryListItemService {
     @Transactional
     public GroceryListItemDTO createListItem(GroceryListItemDTO dto) {
         GroceryList groceryList = groceryListRepository.findById(dto.getGroceryListId())
-                .orElseThrow(() -> new RuntimeException("Grocery list not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Grocery list not found"));
 
         GroceryItem groceryItem = groceryItemRepository.findByNameIgnoreCase(dto.getGroceryItemName())
                 .orElseGet(() -> {
@@ -49,8 +50,12 @@ public class GroceryListItemService {
 
     public GroceryListItemDTO getListItem(Long id) {
         GroceryListItem item = groceryListItemRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Grocery list item not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Grocery list item not found"));
         return convertToDTO(item);
+    }
+
+    public boolean exists(Long id) {
+        return groceryListItemRepository.existsById(id);
     }
 
     public List<GroceryListItemDTO> getItemsByList(Long listId) {
@@ -74,11 +79,11 @@ public class GroceryListItemService {
     @Transactional
     public GroceryListItemDTO updateListItem(Long id, GroceryListItemDTO dto) {
         GroceryListItem item = groceryListItemRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Grocery list item not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Grocery list item not found"));
 
         if (dto.getGroceryItemName() != null && !dto.getGroceryItemName().equals(item.getGroceryItem().getName())) {
             GroceryItem groceryItem = groceryItemRepository.findByNameIgnoreCase(dto.getGroceryItemName())
-                    .orElseThrow(() -> new RuntimeException("Grocery item not found"));
+                    .orElseThrow(() -> new ResourceNotFoundException("Grocery item not found"));
             item.setGroceryItem(groceryItem);
         }
 
@@ -93,7 +98,7 @@ public class GroceryListItemService {
     @Transactional
     public GroceryListItemDTO updateItemStatus(Long id, PurchaseStatus status) {
         GroceryListItem item = groceryListItemRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Grocery list item not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Grocery list item not found"));
 
         item.setStatus(status);
         item = groceryListItemRepository.save(item);
@@ -103,7 +108,7 @@ public class GroceryListItemService {
     @Transactional
     public void deleteListItem(Long id) {
         if (!groceryListItemRepository.existsById(id)) {
-            throw new RuntimeException("Grocery list item not found");
+            throw new ResourceNotFoundException("Grocery list item not found");
         }
         groceryListItemRepository.deleteById(id);
     }

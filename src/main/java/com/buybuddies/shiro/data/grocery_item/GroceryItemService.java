@@ -1,5 +1,6 @@
 package com.buybuddies.shiro.data.grocery_item;
 
+import com.buybuddies.shiro.exception.ResourceNotFoundException;
 import com.buybuddies.shiro.data.enums.ItemCategory;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
@@ -29,13 +30,13 @@ public class GroceryItemService {
 
     public GroceryItemDTO getGroceryItem(Long id) {
         GroceryItem item = groceryItemRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Grocery item not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Grocery item not found"));
         return convertToDTO(item);
     }
 
     public GroceryItemDTO getGroceryItemByBarcode(String barcode) {
         GroceryItem item = groceryItemRepository.findByBarcode(barcode)
-                .orElseThrow(() -> new RuntimeException("Grocery item not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Grocery item not found"));
         return convertToDTO(item);
     }
 
@@ -60,7 +61,7 @@ public class GroceryItemService {
     @Transactional
     public GroceryItemDTO updateGroceryItem(Long id, GroceryItemDTO dto) {
         GroceryItem item = groceryItemRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Grocery item not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Grocery item not found"));
 
         if (dto.getBarcode() != null && !dto.getBarcode().equals(item.getBarcode()) &&
                 groceryItemRepository.existsByBarcode(dto.getBarcode())) {
@@ -80,7 +81,7 @@ public class GroceryItemService {
     @Transactional
     public void deleteGroceryItem(Long id) {
         if (!groceryItemRepository.existsById(id)) {
-            throw new RuntimeException("Grocery item not found");
+            throw new ResourceNotFoundException("Grocery item not found");
         }
         groceryItemRepository.deleteById(id);
     }
