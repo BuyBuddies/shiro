@@ -1,5 +1,7 @@
 package com.buybuddies.shiro.authorization.security;
 
+import org.springframework.http.HttpMethod;
+import org.springframework.beans.factory.annotation.Value;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
@@ -16,20 +18,30 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 public class SecurityConfig {
     private final FirebaseAuthenticationFilter firebaseAuthFilter;
 
+    @Value("${spring.h2.console.enabled:false}")
+    private boolean h2ConsoleEnabled;
+
     @Bean
     public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
         http
                 .csrf(csrf -> csrf.disable())
                 .addFilterBefore(firebaseAuthFilter, UsernamePasswordAuthenticationFilter.class)
-                .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/h2-console/**", "/error").permitAll()
-                        .requestMatchers("/api/auth/**").permitAll()
+                .authorizeHttpRequests(auth -> {
+                    if (h2ConsoleEnabled) {
+                        auth.requestMatchers("/h2-console/**").permitAll();
+                    }
+                    auth.requestMatchers("/error", "/actuator/health").permitAll()
+                            .requestMatchers("/api/auth/**").permitAll()
 
-                        //Protected Endpoint, only for authenticated users
-                        .requestMatchers("/api/**").authenticated()
+                            // The product catalogue is shared by all users
+                            .requestMatchers(HttpMethod.PUT, "/api/grocery-items/**").hasAnyRole("MODERATOR", "ADMIN")
+                            .requestMatchers(HttpMethod.DELETE, "/api/grocery-items/**").hasAnyRole("MODERATOR", "ADMIN")
 
-                        .anyRequest().permitAll()
-                )
+                            //Protected Endpoint, only for authenticated users
+                            .requestMatchers("/api/**").authenticated()
+
+                            .anyRequest().denyAll();
+                })
                 .sessionManagement(session ->
                         session.sessionCreationPolicy(SessionCreationPolicy.STATELESS)
                 )

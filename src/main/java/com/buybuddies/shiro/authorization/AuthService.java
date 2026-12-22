@@ -1,5 +1,7 @@
 package com.buybuddies.shiro.authorization;
 
+import org.springframework.web.server.ResponseStatusException;
+import org.springframework.http.HttpStatus;
 import com.buybuddies.shiro.data.user.User;
 import com.buybuddies.shiro.exception.FirebaseAuthenticationException;
 import com.buybuddies.shiro.data.user.UserService;
@@ -31,30 +33,25 @@ public class AuthService {
      */
     public User registerUser(String authHeader, String email, String name)
             throws FirebaseAuthException {
-        log.debug("Registering user with email: {}", email);
-
-        // 1. Extract and verify Firebase token
-        String token = extractToken(authHeader);
-        FirebaseToken decodedToken = firebaseAuth.verifyIdToken(token);
+        // 1. Verify Firebase token
+        FirebaseToken decodedToken = verifyAndDecodeToken(authHeader);
         String firebaseUid = decodedToken.getUid();
-        String firebaseEmail = decodedToken.getEmail();
 
-        log.debug("Firebase token verified for UID: {}", firebaseUid);
-
-        // 2. Security check: Email from token must match email in request
-        if (!firebaseEmail.equals(email)) {
-            log.warn("Email mismatch: token={}, request={}", firebaseEmail, email);
-            throw new IllegalArgumentException("Email mismatch with Firebase token");
+        // 2. Lists are shared by email, so an unverified one would let people pose as someone else
+        if (!decodedToken.isEmailVerified()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Email is not verified");
+        }
+        if (!email.equalsIgnoreCase(decodedToken.getEmail())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Email mismatch with Firebase token");
         }
 
         // 3. Check if user already exists
         if (userService.existsByFirebaseUid(firebaseUid)) {
-            log.warn("User already exists with Firebase UID: {}", firebaseUid);
-            throw new IllegalStateException("User already registered");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "User already registered");
         }
 
         // 4. Create user in database
-        return userService.createUser(firebaseUid, email, name);
+        return userService.createUser(firebaseUid, decodedToken.getEmail(), name);
     }
 
     /**

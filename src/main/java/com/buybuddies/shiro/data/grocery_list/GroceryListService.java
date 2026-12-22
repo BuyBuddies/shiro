@@ -1,5 +1,6 @@
 package com.buybuddies.shiro.data.grocery_list;
 
+import org.springframework.security.access.AccessDeniedException;
 import com.buybuddies.shiro.data.enums.GroceryListStatus;
 import com.buybuddies.shiro.data.user.User;
 import com.buybuddies.shiro.exception.ResourceNotFoundException;
@@ -23,11 +24,10 @@ public class GroceryListService {
     private final EntityManager entityManager;
 
     public GroceryListDTO createGroceryList(GroceryListDTO groceryListDTO) {
-        log.info("Creating new grocery list. Name: '{}', Owner Firebase UID: '{}'",
-                groceryListDTO.getName(), groceryListDTO.getOwnerId());
+        log.info("Creating new grocery list");
 
         User owner = userRepository.findByFirebaseUid(groceryListDTO.getOwnerId())
-                .orElseThrow(() -> new RuntimeException("Owner not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Owner not found"));
 
         GroceryList groceryList = new GroceryList();
         groceryList.setName(groceryListDTO.getName());
@@ -44,7 +44,7 @@ public class GroceryListService {
     public GroceryListDTO getGroceryList(Long id) {
         log.debug("Fetching grocery list with ID: {}", id);
         GroceryList groceryList = groceryListRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Grocery list not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Grocery list not found"));
         return convertToDTO(groceryList);
     }
 
@@ -59,7 +59,7 @@ public class GroceryListService {
     public GroceryListDTO updateGroceryList(Long id, GroceryListDTO dto) {
         log.info("Updating grocery list. ID: {}", id);
         GroceryList groceryList = groceryListRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Grocery list not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Grocery list not found"));
 
         groceryList.setName(dto.getName());
         groceryList.setDescription(dto.getDescription());
@@ -79,10 +79,10 @@ public class GroceryListService {
         log.info("Adding member {} to list {}", memberFirebaseUid, listId);
 
         GroceryList groceryList = groceryListRepository.findById(listId)
-                .orElseThrow(() -> new RuntimeException("Grocery list not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Grocery list not found"));
 
         User member = userRepository.findByFirebaseUid(memberFirebaseUid)
-                .orElseThrow(() -> new RuntimeException("User not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
 
         if (!groceryList.getMembers().contains(member)) {
             groceryList.getMembers().add(member);
@@ -100,10 +100,10 @@ public class GroceryListService {
         log.info("Removing member {} from list {}", memberFirebaseUid, listId);
 
         GroceryList groceryList = groceryListRepository.findById(listId)
-                .orElseThrow(() -> new RuntimeException("Grocery list not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Grocery list not found"));
 
         User member = userRepository.findByFirebaseUid(memberFirebaseUid)
-                .orElseThrow(() -> new RuntimeException("User not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
 
         if (groceryList.getMembers().remove(member)) {
             groceryList = groceryListRepository.save(groceryList);
@@ -120,10 +120,10 @@ public class GroceryListService {
         log.info("Deleting grocery list {}. Owner: {}", id, ownerFirebaseUid);
 
         GroceryList groceryList = groceryListRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Grocery list not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Grocery list not found"));
 
         if (!groceryList.getOwner().getFirebaseUid().equals(ownerFirebaseUid)) {
-            throw new RuntimeException("Not authorized to delete this list");
+            throw new AccessDeniedException("Not authorized to delete this list");
         }
 
         entityManager.createQuery("DELETE FROM GroceryListItem gli WHERE gli.groceryList.id = :listId")
@@ -163,7 +163,7 @@ public class GroceryListService {
 
     public List<String> getListMemberEmails(Long listId) {
         GroceryList groceryList = groceryListRepository.findById(listId)
-                .orElseThrow(() -> new RuntimeException("Grocery list not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Grocery list not found"));
 
         return groceryList.getMembers().stream()
                 .map(User::getEmail)
@@ -176,7 +176,7 @@ public class GroceryListService {
                 .orElseThrow(() -> new ResourceNotFoundException("List not found with id: " + listId));
 
         User memberUser = userRepository.findByEmail(memberEmail)
-                .orElseThrow(() -> new ResourceNotFoundException("User not found with email: " + memberEmail));
+                .orElseThrow(() -> new ResourceNotFoundException("User not found with this email"));
 
         // Check if user is already a member
         if (groceryList.getMembers().stream().anyMatch(member -> member.getId().equals(memberUser.getId()))) {
@@ -195,7 +195,7 @@ public class GroceryListService {
                 .orElseThrow(() -> new ResourceNotFoundException("List not found with id: " + listId));
 
         User memberToRemove = userRepository.findByEmail(email)
-                .orElseThrow(() -> new ResourceNotFoundException("User not found with email: " + email));
+                .orElseThrow(() -> new ResourceNotFoundException("User not found with this email"));
 
         // Remove the member
         groceryList.getMembers().remove(memberToRemove);
